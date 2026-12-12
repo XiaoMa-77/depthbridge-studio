@@ -25,6 +25,25 @@ def new_session(source_id: str, synthetic: bool = False) -> dict:
             "clearance_mm": 80.0, "surface_offset_mm": 0.0}
 
 
+def _preview_offsets(clearance_mm, surface_offset_mm) -> tuple[float, float]:
+    values = finite_array([clearance_mm, surface_offset_mm], (2,))
+    if not 0 <= values[0] <= 1000 or abs(values[1]) > 500:
+        raise ValueError("预接近高度应为 0–1000 mm，表面偏移绝对值不超过 500 mm")
+    return float(values[0]), float(values[1])
+
+
+def _validate_sample(sample: dict) -> None:
+    if not isinstance(sample, dict) or not isinstance(sample.get("id"), str):
+        raise ValueError("会话选点标识无效")
+    finite_array(sample.get("camera_m"), (3,))
+    finite_array(sample.get("pixel"), (2,))
+    finite_array([sample.get("frame_id"), sample.get("timestamp")], (2,))
+    if not isinstance(sample.get("serial"), str):
+        raise ValueError("会话设备序列号无效")
+    if sample.get("base_from_tool_at_capture") is not None:
+        validate_transform(sample["base_from_tool_at_capture"])
+
+
 class Workspace:
     def __init__(self, initial_source: str = "demo"):
         if initial_source not in {"demo", "idle"}:
@@ -195,14 +214,12 @@ class Workspace:
                 raise ValueError("未知安装方式")
             extrinsic = validate_transform(matrix).tolist() if matrix is not None else None
             robot = validate_transform(robot_matrix).tolist() if robot_matrix is not None else None
-            values = finite_array([clearance_mm, surface_offset_mm])
-            if not 0 <= values[0] <= 1000 or abs(values[1]) > 500:
-                raise ValueError("预接近高度应为 0–1000 mm，表面偏移绝对值不超过 500 mm")
+            clearance_mm, surface_offset_mm = _preview_offsets(clearance_mm, surface_offset_mm)
             fit = self.session["fit"] if mode == self.session["mode"] and np.array_equal(extrinsic, self.session["extrinsic"]) else None
             if mode != self.session["mode"]:
                 self.session.update(selections=[], pairs=[], observations=[])
             self.session.update(mode=mode, extrinsic=extrinsic, base_from_tool=robot, label=label[:100],
-                                clearance_mm=float(values[0]), surface_offset_mm=float(values[1]), fit=fit)
+                                clearance_mm=clearance_mm, surface_offset_mm=surface_offset_mm, fit=fit)
 
     def state(self) -> dict:
         with self.lock:
@@ -264,10 +281,15 @@ class Workspace:
             return observation
 
     def import_session(self, value: dict):
+        # Bind validation and replacement to the same source even during a reconnect.
+        with self.lock:
+            self.sessions[self.source_id] = self._validated_session(value)
+
+    def _validated_session(self, value: dict) -> dict:
         if value.get("schema") != "depthbridge-session-v1" or value.get("source_id") != self.source_id:
             raise ValueError("会话版本或数据源不匹配；请先连接原设备或导入原 RGB-D 文件")
         candidate = copy.deepcopy(value)
-        if bool(candidate.get("synthetic")) != self.session["synthetic"]:
+        if candidate.get("synthetic") is not self.session["synthetic"]:
             raise ValueError("合成示例会话不能用于真实设备")
         if candidate.get("mode") not in {"eye_to_hand", "eye_in_hand"}:
             raise ValueError("会话安装方式无效")
@@ -276,23 +298,27 @@ class Workspace:
                 validate_transform(candidate[key])
         if not isinstance(candidate.get("selections"), list) or len(candidate["selections"]) > 2000:
             raise ValueError("会话选点记录无效或过多")
+        for key in ("pairs", "observations"):
+            if not isinstance(candidate.get(key, []), list):
+                raise ValueError(f"会话 {key} 必须是列表")
         for sample in candidate["selections"]:
-            finite_array(sample["camera_m"], (3,))
+            _validate_sample(sample)
         for pair in candidate.get("pairs", []):
-            finite_array(pair["camera_m"], (3,))
+            _validate_sample(pair)
+            if not isinstance(pair.get("label"), str) or not isinstance(pair.get("selection_id"), str):
+                raise ValueError("会话对应点标签或选点标识无效")
             finite_array(pair["base_m"], (3,))
             if pair["role"] not in {"calibration", "validation"}:
                 raise ValueError("会话对应点用途无效")
-            if pair.get("base_from_tool_at_capture") is not None:
-                validate_transform(pair["base_from_tool_at_capture"])
         for observation in candidate.get("observations", []):
             validate_transform(observation["base_from_tool"])
             validate_transform(observation["camera_from_target"])
         defaults = new_session(self.source_id, candidate["synthetic"])
         defaults.update(candidate)
-        finite_array([defaults["clearance_mm"], defaults["surface_offset_mm"]])
-        with self.lock:
-            self.sessions[self.source_id] = defaults
+        defaults["clearance_mm"], defaults["surface_offset_mm"] = _preview_offsets(
+            defaults["clearance_mm"], defaults["surface_offset_mm"]
+        )
+        return defaults
 
     def measurements_csv(self) -> str:
         stream = io.StringIO(newline="")

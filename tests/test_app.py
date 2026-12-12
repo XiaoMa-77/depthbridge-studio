@@ -127,3 +127,11 @@ def test_previous_run_frame_identity_is_rejected():
         assert new.post("/api/selections", json=request).status_code == 409
         request["capture_key"] = current["capture_key"]
         assert new.post("/api/selections", json=request).status_code == 201
+
+
+def test_calibration_import_rejects_string_flag_and_preserves_source(client):
+    calibration = client.get("/api/exports/calibration.json").json()
+    invalid = dict(calibration, synthetic="false")
+    assert client.post("/api/calibrations/import", json=invalid).status_code == 422
+    assert client.get("/api/exports/calibration.json").json() == calibration
+    assert client.post("/api/calibrations/import", json=calibration).status_code == 200

@@ -215,25 +215,26 @@ def create_app(initial_source: str = "idle") -> FastAPI:
         session = state["session"]
         value = {"schema": "depthbridge-calibration-v1", "units": "meters", "mode": session["mode"],
                  "direction": "base_from_camera" if session["mode"] == "eye_to_hand" else "tool_from_camera",
-                 "matrix": session["extrinsic"], "source_id": workspace.source_id,
+                 "matrix": session["extrinsic"], "source_id": state["source_id"],
                  "synthetic": session["synthetic"], "label": session["label"], "fit": session["fit"],
                  "validation": state["validation"]}
         return download(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), "depthbridge-calibration.json", "application/json")
 
     @app.post("/api/calibrations/import")
     def calibration_import(value: dict):
-        session = workspace.session
-        if value.get("schema") != "depthbridge-calibration-v1" or value.get("units") != "meters":
-            raise ValueError("标定文件版本或单位不匹配")
-        if value.get("source_id") != workspace.source_id or bool(value.get("synthetic")) != session["synthetic"]:
-            raise ValueError("标定文件与当前数据源不匹配，合成标定不能用于真实相机")
-        direction = "base_from_camera" if value.get("mode") == "eye_to_hand" else "tool_from_camera"
-        if value.get("direction") != direction:
-            raise ValueError("标定文件变换方向不匹配")
-        validate_transform(value.get("matrix"))
-        workspace.update_transform(value["mode"], value["matrix"], session["base_from_tool"],
-                                   str(value.get("label", "导入标定")), session["clearance_mm"], session["surface_offset_mm"])
-        return workspace.state()
+        with workspace.lock:
+            session = workspace.session
+            if value.get("schema") != "depthbridge-calibration-v1" or value.get("units") != "meters":
+                raise ValueError("标定文件版本或单位不匹配")
+            if value.get("source_id") != workspace.source_id or value.get("synthetic") is not session["synthetic"]:
+                raise ValueError("标定文件与当前数据源不匹配，合成标定不能用于真实相机")
+            direction = "base_from_camera" if value.get("mode") == "eye_to_hand" else "tool_from_camera"
+            if value.get("direction") != direction:
+                raise ValueError("标定文件变换方向不匹配")
+            validate_transform(value.get("matrix"))
+            workspace.update_transform(value["mode"], value["matrix"], session["base_from_tool"],
+                                       str(value.get("label", "导入标定")), session["clearance_mm"], session["surface_offset_mm"])
+            return workspace.state()
 
     static = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=static, check_dir=False), name="static")

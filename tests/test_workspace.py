@@ -135,3 +135,26 @@ def test_session_import_rejects_excessive_selections():
     value["selections"] = [{"camera_m": [0, 0, 0.5]}] * 2001
     with pytest.raises(ValueError, match="过多"):
         work.import_session(value)
+
+
+@pytest.mark.parametrize("key,invalid", [
+    ("clearance_mm", -1), ("surface_offset_mm", 501), ("synthetic", "false"),
+    ("pairs", {}), ("observations", {}), ("clearance_mm", [5]),
+])
+def test_invalid_session_cannot_replace_current_state(key, invalid):
+    work = Workspace()
+    original = work.session_bytes()
+    with pytest.raises(ValueError):
+        work.import_session(dict(work.session, **{key: invalid}))
+    assert work.session_bytes() == original
+
+
+def test_incomplete_pair_cannot_break_csv_export():
+    work = Workspace()
+    point = work.select(1, 200, 200, 0)
+    work.add_pair(point["id"], [10, 20, 30], "validation", "sample")
+    value = json.loads(work.session_bytes())
+    del value["pairs"][0]["pixel"]
+    with pytest.raises(ValueError):
+        work.import_session(value)
+    assert "sample" in work.measurements_csv()
