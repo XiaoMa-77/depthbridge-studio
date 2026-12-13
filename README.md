@@ -8,9 +8,10 @@
 
 [![Verification](https://github.com/XiaoMa-77/depthbridge-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/depthbridge-studio/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3555e8)
+[![Release](https://img.shields.io/github/v/release/XiaoMa-77/depthbridge-studio)](https://github.com/XiaoMa-77/depthbridge-studio/releases)
 ![License](https://img.shields.io/badge/License-MIT-1d2028)
 
-[快速开始](#快速开始) · [使用流程](#使用流程) · [系统架构](#系统架构) · [设计文档](DESIGN.md) · [实测记录](docs/D435_相机实测记录.md) · [更新日志](CHANGELOG.md)
+[中文](README.md) · [English](README_EN.md) · [快速开始](#快速开始) · [使用流程](#使用流程) · [系统架构](#系统架构) · [设计文档](DESIGN.md) · [实测记录](docs/D435_相机实测记录.md) · [更新日志](CHANGELOG.md)
 
 </div>
 

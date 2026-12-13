@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "depthbridge-studio"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local RGB-D calibration workbench for pixel-to-robot coordinate inspection"
 readme = "README.md"
 requires-python = ">=3.10"

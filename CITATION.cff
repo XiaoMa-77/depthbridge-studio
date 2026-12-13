@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "DepthBridge Studio: Local RGB-D Measurement and Robot Calibration Workbench"
+message: "If you use DepthBridge Studio in your robotics calibration or RGB-D experiments, please cite it using the metadata below."
+type: software
+authors:
+  - alias: XiaoMa-77
+    family-names: Xiaoma
+repository-code: "https://github.com/XiaoMa-77/depthbridge-studio"
+url: "https://github.com/XiaoMa-77/depthbridge-studio"
+license: MIT
+version: "0.2.1"
+date-released: "2026-12-13"
+keywords:
+  - rgb-d
+  - realsense
+  - hand-eye-calibration
+  - 3d-measurement
+  - robotics
